@@ -14,6 +14,11 @@
     // Ao ligar um domínio próprio, troque aqui.
     "command": "SITE_URL=https://aliance-site.nacional-oficial.workers.dev node build.mjs"
   },
+  // Notificações de venda no celular dos donos: armazenamento (criado sozinho na publicação)
+  "durable_objects": { "bindings": [{ "name": "NOTIF", "class_name": "Notificacoes" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Notificacoes"] }],
+  // Confere as vendas aprovadas a cada 5 minutos (caso o aviso do Mercado Pago falhe)
+  "triggers": { "crons": ["*/5 * * * *"] },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

@@ -1029,11 +1029,13 @@
     }).sort((a, b) => String(b.data).localeCompare(String(a.data)));
     let filtro = "pagos";
     const render = () => {
+      const notifAntes = document.getElementById("notif");
       const lista = pedidos.filter((p) => filtro === "todos" || p.status === "approved");
       const quando = (d) => new Date(d).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
       const zap = (t) => { const d = String(t).replace(/\D/g, ""); return d.length >= 10 ? `https://api.whatsapp.com/send?phone=55${d}` : ""; };
       app.innerHTML = `<div class="container page">
         ${pageTitle("Área da loja", "Pedidos", "Pagamentos feitos pelo site nos últimos 90 dias, lidos direto do Mercado Pago.")}
+        <div id="notif" class="notif-box" aria-live="polite"></div>
         <div class="chips">
           <button class="chip ${filtro === "pagos" ? "on" : ""}" data-f="pagos">Pagos (${pedidos.filter((p) => p.status === "approved").length})</button>
           <button class="chip ${filtro === "todos" ? "on" : ""}" data-f="todos">Todos (${pedidos.length})</button>
@@ -1055,9 +1057,81 @@
       app.querySelectorAll("[data-f]").forEach((b) => b.addEventListener("click", () => { filtro = b.dataset.f; render(); }));
       document.getElementById("painel-atualizar").addEventListener("click", () => Pedidos());
       document.getElementById("painel-sair").addEventListener("click", () => { try { sessionStorage.removeItem(SENHA_KEY); } catch {} Pedidos(); });
+      // mantém o quadro de notificações ao trocar o filtro (sem refazer as consultas)
+      if (notifAntes && notifAntes.dataset.pronto) document.getElementById("notif").replaceWith(notifAntes);
+      else montarNotificacoes(senha);
     };
     render();
   }
+
+  /* ---------- Avisos de venda no celular dos donos (Web Push) ---------- */
+  const ehIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const nomeAparelho = () => (/iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) ? "iPad" : /Android/.test(navigator.userAgent) ? "Android" : "Computador");
+  const chaveBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+  async function montarNotificacoes(senha) {
+    const box = document.getElementById("notif");
+    if (!box) return;
+    const pinta = (titulo, texto, botoes = "") => {
+      box.innerHTML = `<p class="notif-tit">${titulo}</p><p class="notif-txt">${texto}</p>${botoes ? `<div class="notif-acoes">${botoes}</div>` : ""}`;
+      box.dataset.pronto = "1";
+    };
+    const api = (method, body, path = "/api/notificacoes") => fetch(path, { method, headers: { "x-senha": senha, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined, cache: "no-store" }).then((r) => r.json().catch(() => ({})));
+    const suporta = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    const noApp = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    if (!suporta) {
+      if (ehIOS && !noApp) return pinta("Avisos de venda no iPhone",
+        `No iPhone, as notificações funcionam com a página salva como app:<br>1. Toque em <b>Compartilhar</b> (quadrado com seta para cima) e em <b>Adicionar à Tela de Início</b>.<br>2. Abra o ícone <b>Pedidos</b> que apareceu na tela e entre com a senha.<br>3. Toque em <b>Ativar notificações</b>.`);
+      return pinta("Avisos de venda", "Este navegador não recebe notificações. No Android, use o Chrome. No iPhone, o Safari (iOS 16.4 ou mais novo), com a página adicionada à Tela de Início.");
+    }
+    let reg, sub, info = {};
+    try {
+      reg = await navigator.serviceWorker.register("/sw.js");
+      sub = await reg.pushManager.getSubscription();
+      info = await api("GET");
+      // reconfirma este aparelho no servidor (não manda notificação de novo)
+      if (sub) info = { ...info, ...(await api("POST", { subscription: sub.toJSON(), nome: nomeAparelho() })) };
+    } catch { return pinta("Avisos de venda", "Não foi possível verificar as notificações agora. Toque em Atualizar."); }
+    if (!document.body.contains(box)) return;
+    const qtd = (info.aparelhos || []).length;
+    const quantos = qtd ? `${qtd} aparelho${qtd > 1 ? "s recebem" : " recebe"} os avisos.` : "Nenhum aparelho recebe os avisos ainda.";
+    if (Notification.permission === "denied") return pinta("Avisos de venda bloqueados",
+      `As notificações deste site estão bloqueadas neste aparelho. Libere em ${ehIOS ? "<b>Ajustes → Notificações → Pedidos</b>" : "<b>cadeado ao lado do endereço → Notificações → Permitir</b>"} e toque em Atualizar. ${quantos}`);
+    if (sub) {
+      pinta("🔔 Avisos de venda ligados neste aparelho", `Quando entrar uma venda paga, este aparelho recebe uma notificação. ${quantos}`,
+        `<button class="chip" id="nt-teste">Enviar teste</button><button class="chip" id="nt-off">Desligar neste aparelho</button>`);
+      document.getElementById("nt-teste").addEventListener("click", async (e) => {
+        e.target.disabled = true;
+        const r = await api("POST", { subscription: { endpoint: sub.endpoint } }, "/api/notificacoes/teste").catch(() => ({}));
+        e.target.disabled = false;
+        toast(r.enviados ? "Teste enviado. A notificação deve chegar em instantes." : "Não consegui enviar. Desligue e ative de novo.");
+      });
+      document.getElementById("nt-off").addEventListener("click", async () => {
+        try { await api("DELETE", { subscription: { endpoint: sub.endpoint } }); await sub.unsubscribe(); } catch {}
+        toast("Avisos desligados neste aparelho."); montarNotificacoes(senha);
+      });
+      return;
+    }
+    pinta("Avisos de venda no celular", `Receba uma notificação assim que entrar uma venda paga no site. ${quantos}`,
+      `<button class="btn-primary" id="nt-on">Ativar notificações</button>`);
+    document.getElementById("nt-on").addEventListener("click", async (e) => {
+      const btn = e.target; btn.disabled = true; btn.textContent = "Ativando…";
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") { toast("Sem permissão, o aparelho não consegue avisar."); return montarNotificacoes(senha); }
+        const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chaveBytes(info.chave) });
+        const r = await api("POST", { subscription: s.toJSON(), nome: nomeAparelho() });
+        if (!r.ok) throw new Error(r.erro || "Não foi possível ativar.");
+        toast("Pronto! Avisos de venda ligados neste aparelho.");
+      } catch (err) { toast(err.message || "Não foi possível ativar agora."); }
+      montarNotificacoes(senha);
+    });
+  }
+  // Ao voltar para a página (ex.: tocou na notificação), atualiza a lista de pedidos
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || currentPath !== "/pedidos") return;
+    let s = ""; try { s = sessionStorage.getItem(SENHA_KEY) || ""; } catch {}
+    if (s && !document.activeElement?.closest?.("form")) Pedidos();
+  });
 
   function PedidoEnviado() {
     let p = null;
@@ -1275,6 +1349,8 @@
     const query = new URLSearchParams(location.search);
     currentPath = path;
     document.body.classList.toggle("modo-painel", path === "/pedidos");
+    const lnkManifest = document.querySelector('link[rel="manifest"]');
+    if (lnkManifest) lnkManifest.setAttribute("href", path === "/pedidos" ? "/pedidos.webmanifest" : "/site.webmanifest");
     document.body.classList.toggle("pg-inicio", path === "/");
     document.title = TITLES[path] || "ALIANCE®";
     setMenu(false);

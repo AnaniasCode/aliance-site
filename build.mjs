@@ -64,11 +64,17 @@ const meta = (p) => [
   `<meta name="twitter:card" content="summary_large_image" />`,
   p.noindex ? `<meta name="robots" content="noindex" />` : "",
 ].filter(Boolean).map((l) => "  " + l).join("\n");
-const render = (p) => template.replace(/  <!--META-->[\s\S]*?<!--\/META-->/, meta(p));
+const render = (p) => {
+  let html = template.replace(/  <!--META-->[\s\S]*?<!--\/META-->/, meta(p));
+  // Página dos donos: pode virar um "app" na tela de início do celular (necessário para notificações no iPhone)
+  if (p.url === "/pedidos") html = html.replace('<link rel="manifest" href="/site.webmanifest" />',
+    '<link rel="manifest" href="/pedidos.webmanifest" />\n  <meta name="apple-mobile-web-app-title" content="Pedidos" />\n  <meta name="apple-mobile-web-app-capable" content="yes" />');
+  return html;
+};
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
-for (const f of ["styles.css", "catalog.js", "app.js", "robots.txt", "favicon.ico", "favicon.svg", "site.webmanifest"]) {
+for (const f of ["styles.css", "catalog.js", "app.js", "robots.txt", "favicon.ico", "favicon.svg", "site.webmanifest", "pedidos.webmanifest", "sw.js"]) {
   if (fs.existsSync(path.join(ROOT, f))) fs.copyFileSync(path.join(ROOT, f), path.join(OUT, f));
 }
 fs.cpSync(path.join(ROOT, "assets"), path.join(OUT, "assets"), { recursive: true });

@@ -411,6 +411,14 @@ input::placeholder { color: oklch(0.94 0.02 80 / 35%); }
 .rev-totais { margin-top: 1.5rem; padding: 1.25rem; border: 1px solid var(--border); background: var(--card); }
 .revisao .center { text-align: center; }
 
+/* ---------- Avisos de venda (página /pedidos) ---------- */
+.notif-box:empty { display: none; }
+.notif-box { margin-top: 1.5rem; padding: 1.1rem 1.25rem; border: 1px solid var(--accent); background: var(--card); }
+.notif-tit { font-size: .95rem; font-weight: 500; }
+.notif-txt { margin-top: .4rem; font-size: .85rem; line-height: 1.6; color: var(--fg-80); }
+.notif-acoes { margin-top: .9rem; display: flex; flex-wrap: wrap; gap: .5rem; }
+.notif-acoes .btn-primary { padding: .9rem 1.6rem; font-size: .72rem; }
+
 /* ---------- Minhas compras ---------- */
 .compras { margin-top: 2rem; display: grid; gap: 1rem; }
 .compra { border: 1px solid var(--border); background: var(--card); padding: 1.25rem; display: grid; gap: .9rem; font-size: .9rem; }

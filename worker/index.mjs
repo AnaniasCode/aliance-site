@@ -5,11 +5,18 @@
 //   POST /api/pagamento → cria o pagamento no Mercado Pago (Checkout Pro) e devolve o link
 //   GET  /api/pedidos   → lista os pagamentos do Mercado Pago com os dados de entrega
 //                         (só para os donos: exige a senha PAINEL_SENHA no cabeçalho x-senha)
+//   POST /api/minhas-compras → cliente consulta o próprio pedido (número + telefone/CPF/e-mail)
+//   /api/notificacoes    → donos ativam/desativam/testam as notificações de venda no celular (senha)
+//   POST /api/mp-webhook → o Mercado Pago avisa aqui quando um pagamento muda; se foi aprovado,
+//                          os celulares dos donos recebem "Nova venda!" (veja notificacoes.mjs)
+//   A cada 5 minutos (cron) o servidor também confere as vendas aprovadas, caso algum aviso falhe.
 //
 // Segredos (Cloudflare → Workers → aliance-site → Settings → Variables and Secrets):
 //   MP_ACCESS_TOKEN  Access Token de produção do Mercado Pago da loja
 //   PAINEL_SENHA     senha da página /pedidos
 import { calcularPedido, novoId, brl } from "./pedido.mjs";
+import { loja, chavesVapid, subscriptionValida, salvarAparelho, removerAparelho, listarAparelhos, enviarParaTodos } from "./notificacoes.mjs";
+export { Notificacoes } from "./notificacoes.mjs";
 
 const MP = "https://api.mercadopago.com";
 const json = (obj, status = 200) =>
@@ -69,6 +76,7 @@ export function montarPreferencia({ id, calc, cli, pagamento, origin }) {
     },
     external_reference: id,
     back_urls: { success: retorno, pending: retorno, failure: retorno },
+    notification_url: `${origin}/api/mp-webhook?source_news=webhooks`,
     auto_return: "approved",
     statement_descriptor: "ALIANCE",
     payment_methods: { excluded_payment_types: EXCLUIR[pagamento].map((t) => ({ id: t })), installments: 12 },
@@ -202,9 +210,97 @@ async function minhaCompra(req, env) {
     cidade: (r0.endereco.split(" | ")[1] || "").trim() });
 }
 
+/* ---------- Notificações de venda no celular dos donos ---------- */
+const CONTATO_PUSH = "mailto:lojaaliancebrl@gmail.com"; // e-mail público da loja (exigido pelos serviços de push)
+const PEDIDO_RE = /^AL\d{6}-[A-Z0-9]{4}$/;
+
+export async function avisarVenda(env, p) {
+  const pedido = p.external_reference || (p.metadata && p.metadata.pedido) || "";
+  if (p.status !== "approved" || !PEDIDO_RE.test(pedido)) return "ignorado";
+  const db = loja(env);
+  const inicio = await db.get("inicio");
+  if (!inicio) return "ninguém ativou";
+  if (Date.parse(p.date_approved || p.date_created) < inicio - 60000) return "venda antiga";
+  if (!(await db.putIfAbsent("avisado:" + pedido, Date.now())).criado) return "já avisado";
+  const r = resumoPagamento(p);
+  const pecas = String(r.itens || "").split("; ").filter(Boolean);
+  const qtd = pecas.reduce((n, t) => n + (parseInt(t, 10) || 1), 0);
+  const res = await enviarParaTodos(db, {
+    title: `Nova venda! ${r.valor}`,
+    body: `${r.nome || "Cliente"} · ${pecas.length === 1 ? pecas[0].replace(/ \(AL-\d+\)/, "") : `${qtd} camisetas`} · ${r.forma}\nPedido ${pedido}${r.endereco ? " · " + (r.endereco.split(" | ")[1] || "").replace(/^.* — /, "") : ""}`,
+    url: "/pedidos", tag: pedido,
+  }, CONTATO_PUSH);
+  return `avisado (${res.enviados}/${res.total})`;
+}
+
+async function webhookMP(req, env, ctx) {
+  const url = new URL(req.url);
+  let body = {};
+  try { body = await req.json(); } catch {}
+  const tipo = body.type || body.topic || url.searchParams.get("type") || url.searchParams.get("topic");
+  const id = String((body.data && body.data.id) || url.searchParams.get("data.id") || url.searchParams.get("id") || "");
+  if (tipo === "payment" && /^\d{1,20}$/.test(id) && env.MP_ACCESS_TOKEN && env.NOTIF) {
+    // confere direto no Mercado Pago (não confia no conteúdo do aviso)
+    ctx.waitUntil((async () => {
+      const r = await fetch(`${MP}/v1/payments/${id}`, { headers: { Authorization: `Bearer ${env.MP_ACCESS_TOKEN}` } });
+      if (r.ok) console.log("webhook", id, await avisarVenda(env, await r.json()));
+    })().catch((e) => console.error("webhook falhou:", e)));
+  }
+  return new Response("ok");
+}
+
+// Rede de segurança: a cada 5 minutos confere as últimas vendas aprovadas
+export async function conferirVendas(env) {
+  if (!env.MP_ACCESS_TOKEN || !env.NOTIF) return;
+  const db = loja(env);
+  if (!(await db.get("inicio"))) return;
+  const r = await fetch(`${MP}/v1/payments/search?sort=date_created&criteria=desc&limit=50&range=date_created&begin_date=NOW-3DAYS&end_date=NOW`, {
+    headers: { Authorization: `Bearer ${env.MP_ACCESS_TOKEN}` },
+  });
+  if (!r.ok) { console.error("cron: busca falhou", r.status); return; }
+  for (const p of (await r.json()).results || []) if (p.status === "approved") await avisarVenda(env, p);
+  // limpa registros de aviso com mais de 30 dias
+  const velhos = Object.entries(await db.list("avisado:")).filter(([, t]) => Date.now() - t > 30 * 86400000);
+  for (const [k] of velhos) await db.delete(k);
+}
+
+async function notificacoes(req, env, url) {
+  if (!env.PAINEL_SENHA) return json({ erro: "Página de pedidos desligada (falta a senha PAINEL_SENHA)." }, 503);
+  if (!senhaCerta(req.headers.get("x-senha"), env.PAINEL_SENHA)) return json({ erro: "Senha incorreta." }, 401);
+  if (!env.NOTIF) return json({ erro: "Notificações indisponíveis neste servidor." }, 503);
+  const db = loja(env);
+  if (req.method === "GET") return json({ chave: (await chavesVapid(db)).pub, aparelhos: await listarAparelhos(db) });
+  let body = {};
+  try { body = await req.json(); } catch {}
+  const s = body.subscription || {};
+  if (url.pathname === "/api/notificacoes/teste" && req.method === "POST") {
+    const res = await enviarParaTodos(db, { title: "Teste de notificação 🔔", body: "Está funcionando! Quando entrar uma venda paga, o aviso chega assim.", url: "/pedidos", tag: "teste" }, CONTATO_PUSH, s.endpoint || null);
+    return json(res);
+  }
+  if (req.method === "POST") {
+    if (!subscriptionValida(s)) return json({ erro: "Este navegador mandou dados inválidos. Tente de novo." }, 400);
+    let novo;
+    try { ({ novo } = await salvarAparelho(db, s, body.nome)); } catch (e) { return json({ erro: e.message }, 400); }
+    // só manda o "ligado" na primeira vez (a página reconfirma o aparelho sempre que abre)
+    if (!novo) return json({ ok: true, novo, aparelhos: await listarAparelhos(db) });
+    const res = await enviarParaTodos(db, { title: "Notificações ligadas ✅", body: "Este aparelho vai avisar quando entrar uma venda nova no site.", url: "/pedidos", tag: "ligado" }, CONTATO_PUSH, s.endpoint);
+    return json({ ok: true, novo, ...res, aparelhos: await listarAparelhos(db) });
+  }
+  if (req.method === "DELETE") {
+    if (s.endpoint) await removerAparelho(db, s.endpoint);
+    return json({ ok: true, aparelhos: await listarAparelhos(db) });
+  }
+  return json({ erro: "Método não permitido." }, 405);
+}
+
 export default {
-  async fetch(req, env) {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(conferirVendas(env).catch((e) => console.error("cron falhou:", e)));
+  },
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (url.pathname === "/api/mp-webhook") return webhookMP(req, env, ctx);
+    if (url.pathname === "/api/notificacoes" || url.pathname === "/api/notificacoes/teste") return notificacoes(req, env, url);
     if (url.pathname === "/api/pagamento") {
       if (req.method === "GET") {
         const token = env.MP_ACCESS_TOKEN || "";

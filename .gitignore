@@ -5,3 +5,4 @@ node_modules/
 aliance-site-pronto*
 worker/dados.mjs
 .wrangler/
+.dev.vars
