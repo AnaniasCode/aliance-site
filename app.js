@@ -148,7 +148,8 @@
   /* ---------- Componentes ---------- */
   const card = (m) => {
     const fav = isFav(m.code);
-    const slides = [[m.fotos.costas, "Costas"], [m.fotos.modelo, "No corpo"], [m.fotos.frente, "Frente"]];
+    // peças sem foto com modelo ficam só com costas e frente
+    const slides = [[m.fotos.costas, "Costas"], [m.fotos.modelo, "No corpo"], [m.fotos.frente, "Frente"]].filter(([src]) => src);
     return `
     <article class="card" data-code="${m.code}">
       <div class="card-media">

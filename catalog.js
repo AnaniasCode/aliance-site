@@ -58,14 +58,62 @@ window.ALIANCE = (function () {
 
   // Fotos: coloque os arquivos em assets/produtos/ com estes nomes
   // (os mesmos do projeto original): peca_N_costas_cinza.jpg, peca_N_frente_cinza.jpg, peca_N_conjunto_cinza.jpg
+  // Peças que já têm a foto com modelo (peca_N_modelo.jpg). Ao receber a foto de uma peça nova,
+  // coloque o arquivo em assets/produtos/ e acrescente o número dela aqui.
+  const COM_FOTO_MODELO = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
   const fotos = (n) => ({
     costas: `/assets/produtos/peca_${n}_costas_cinza.jpg`,
     frente: `/assets/produtos/peca_${n}_frente_cinza.jpg`,
     conjunto: `/assets/produtos/peca_${n}_conjunto_cinza.jpg`,
-    modelo: `/assets/produtos/peca_${n}_modelo.jpg`, // foto com modelo (em pé, 3:4)
+    modelo: COM_FOTO_MODELO.includes(n) ? `/assets/produtos/peca_${n}_modelo.jpg` : null, // foto com modelo (em pé, 3:4)
   });
 
+  // Nome da coleção lançada em dezembro/2026 (é só trocar aqui para mudar em todo o site)
+  const NOVA_COLECAO = "Galerie";
+
   const raw = [
+    // ---------- Coleção nova (dez/2026) — aparece primeiro no site ----------
+    [12, "AL-011", "dados", "Dados", NOVA_COLECAO,
+      "A sorte lançada, em vermelho e azul.",
+      "Dados de cassino formam a palavra Aliance nas costas, em vermelho e azul. No peito, o brasão de raquetes nas mesmas cores. Para quem joga para ganhar.",
+      "Off-white", "Costas — dados vermelhos e azuis formando a palavra Aliance", "R$ 115,90"],
+    [13, "AL-012", "parque", "Parque", NOVA_COLECAO,
+      "Um dia de sol no parque, pintado à mão.",
+      "Paisagem em aquarela com lago, ciprestes e ciclistas, assinada Aliance em azul. No peito, o brasão de raquetes em verde.",
+      "Off-white", "Costas — paisagem de parque em aquarela com assinatura Aliance", "R$ 115,90"],
+    [14, "AL-013", "raizes-aliance", "Raízes Aliance", NOVA_COLECAO,
+      "Raízes que se entrelaçam em azul.",
+      "Um quadro de raízes em azul cobalto envolve a assinatura Aliance nas costas. Na frente, o brasão de raquetes em azul.",
+      "Off-white", "Costas — quadro de raízes azuis com a assinatura Aliance", "R$ 115,90"],
+    [15, "AL-014", "peixes", "Peixes", NOVA_COLECAO,
+      "Dream without limits.",
+      "Peixes vermelhos nadando em ondas de azul, com o lettering dream without limits nas costas. No peito, o brasão de raquetes em rosa.",
+      "Off-white", "Costas — peixes vermelhos em ondas azuis com lettering dream without limits", "R$ 115,90"],
+    [16, "AL-015", "make-money", "Make Money", NOVA_COLECAO,
+      "Make love, make art, make money.",
+      "Lettering em vinho sobre a ilustração de um café de esquina, assinado Aliance. Na frente, apenas o brasão de raquetes.",
+      "Off-white", "Costas — lettering Make love, make art, make out, make money com café ilustrado", "R$ 115,90"],
+    [17, "AL-016", "la-mer", "La Mer", NOVA_COLECAO,
+      "O mar em ondas de azul, sobre preto.",
+      "Ondas em tons de azul num quadro sobre preto profundo, com LA MER em letras clássicas. No peito, o brasão de raquetes em azul.",
+      "Preto", "Costas — quadro de ondas azuis com o nome LA MER", "R$ 99,90"],
+    [18, "AL-017", "alga-verde", "Alga Verde", NOVA_COLECAO,
+      "Algas em degradê de verde-água.",
+      "Recorte de algas em degradê verde-água sobre preto, assinado Aliance. Na frente, o brasão de raquetes no mesmo tom.",
+      "Preto", "Costas — algas em degradê verde-água com assinatura Aliance", "R$ 115,90"],
+    [19, "AL-018", "alga-azul", "Alga Azul", NOVA_COLECAO,
+      "Algas em azul cobalto, sobre malha clara.",
+      "Recorte de algas em azul cobalto sobre malha clara, assinado Aliance. Na frente, o brasão de raquetes em azul.",
+      "Off-white", "Costas — algas em azul cobalto com assinatura Aliance", "R$ 115,90"],
+    [20, "AL-019", "le-feu", "Le Feu", NOVA_COLECAO,
+      "O fogo em ondas de vermelho e laranja.",
+      "Ondas em vermelho, laranja e amarelo num quadro sobre preto, com LE FEU em letras clássicas. No peito, o brasão de raquetes em dourado.",
+      "Preto", "Costas — quadro de ondas vermelhas e laranja com o nome LE FEU", "R$ 99,90"],
+    [21, "AL-020", "la-dolce-vita", "La Dolce Vita", NOVA_COLECAO,
+      "A doce vida, servida numa taça.",
+      "Uma taça de martini entre lírios, com a assinatura La dolce vita nas costas. Na frente, o brasão de raquetes discreto, sobre preto.",
+      "Preto", "Costas — taça de martini entre lírios com lettering La dolce vita", "R$ 115,90"],
+    // ---------- Coleções anteriores ----------
     [2, "AL-001", "aliance-beach", "Aliance Beach", "Coastal Club",
       "Sol, mar e clube costeiro. O verão em forma de peça.",
       "Tipografia marinha nas costas com estrela-do-mar vermelha e o pequeno brasão de raquetes no peito. Um off-white que pede verão.",

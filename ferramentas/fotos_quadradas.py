@@ -4,8 +4,23 @@ D, OUT = sys.argv[1], sys.argv[2]
 fs = sorted(os.listdir(D))
 # código → (nº da peça nos arquivos, foto das costas, foto da frente)
 MAP = {"AL-001": (2, 1, 3), "AL-002": (3, 2, 4), "AL-003": (4, 6, 5), "AL-004": (5, 8, 7),
-       "AL-005": (6, 9, 10), "AL-006": (7, 12, 11), "AL-007": (8, 13, 15), "AL-008": (9, 14, 16)}
+       "AL-005": (6, 9, 10), "AL-006": (7, 12, 11), "AL-007": (8, 13, 15), "AL-008": (9, 14, 16),
+       # Coleção nova (dez/2026) — fotos do WhatsApp, na ordem do nome do arquivo (frente e costas em pares)
+       "AL-011": (12, 1, 0), "AL-012": (13, 2, 3), "AL-013": (14, 4, 5), "AL-014": (15, 7, 6), "AL-015": (16, 8, 9),
+       "AL-016": (17, 10, 11), "AL-017": (18, 12, 13), "AL-018": (19, 15, 14), "AL-019": (20, 16, 17), "AL-020": (21, 18, 19)}
 SIZE = 1200
+FUNDO = 205  # cinza do fundo das fotos do site
+
+def normalizar(im):
+    """Leva o fundo para o cinza neutro do site (205) sem apagar os brancos da camisa:
+    abaixo do tom do fundo escala proporcional; acima, estica até o branco."""
+    im = im.convert('RGB')
+    bg = border_color(im)
+    lut = []
+    for ch in range(3):
+        b = max(1.0, min(254.0, bg[ch]))
+        lut += [min(255, int((v * FUNDO / b) if v <= b else (FUNDO + (v - b) * (255 - FUNDO) / (255 - b)) + .5)) for v in range(256)]
+    return im.point(lut)
 
 def background(im, size):
     """Fundo do tamanho pedido, repetindo o degradê vertical das bordas da foto."""
@@ -22,7 +37,9 @@ def feather(size, fade):
     return m.filter(ImageFilter.GaussianBlur(fade / 2))
 
 def to_square(im):
-    im = im.convert('RGB'); w, h = im.size
+    im = normalizar(im); w, h = im.size
+    if w > h:  # foto deitada: corta as laterais (só fundo)
+        im = im.crop(((w - h) // 2, 0, (w - h) // 2 + h, h)); w = h
     canvas = background(im, (h, h))
     canvas.paste(im, ((h - w) // 2, 0), feather((w, h), 24))
     return canvas.resize((SIZE, SIZE), Image.LANCZOS)
@@ -46,7 +63,7 @@ def match_bg(im, target):
     return im.point(lut)
 
 def conjunto(front, back):
-    f, b = front.convert('RGB'), back.convert('RGB')
+    f, b = normalizar(front), normalizar(back)
     b = match_bg(b, border_color(f))
     w, h = f.size
     sq = background(f, (SIZE, SIZE))
