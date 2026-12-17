@@ -170,7 +170,7 @@
         </div>
       </div>
       <a href="/produtos/${m.slug}" class="card-info">
-        <p class="eyebrow">${esc(m.collection)}</p>
+        <p class="eyebrow">${esc(m.collection || "Lançamento")}</p>
         <p class="card-name">${esc(m.name)}</p>
         <p class="card-price">${promoAtiva() ? `<s>${m.preco}</s> <span class="preco-promo">a partir de ${brl(precoPromo(m))}</span>` : m.preco}</p>
       </a>
@@ -398,14 +398,14 @@
     let size = null;
 
     app.innerHTML = `<div class="container" style="padding-top:8rem;padding-bottom:6rem">
-      <nav class="crumbs"><a href="/produtos">Produtos</a> / <a href="${colecaoHref(m.collection)}">${esc(m.collection)}</a> / <span class="cur">${esc(m.name)}</span></nav>
+      <nav class="crumbs"><a href="/produtos">Produtos</a> / ${m.collection ? `<a href="${colecaoHref(m.collection)}">${esc(m.collection)}</a> / ` : ""}<span class="cur">${esc(m.name)}</span></nav>
       <div class="produto">
         <div class="gallery" aria-label="Fotos de ${esc(m.name)}">
           ${views.map(([src, label], k) => `<button class="${k === 0 ? "wide" : ""}" data-src="${src}" data-label="${label}" aria-label="Ampliar ${esc(m.name)} — ${label}">
             ${IMG(src, `${m.name} — ${label}`, "", k ? 'loading="lazy"' : "")}<span class="zoom">${icon("zoom")}</span></button>`).join("")}
         </div>
         <div class="produto-info">
-          <p class="eyebrow">${m.code} — Coleção ${esc(m.collection)}</p>
+          <p class="eyebrow">${m.code} — ${m.collection ? `Coleção ${esc(m.collection)}` : "Lançamento"}</p>
           <h1>${esc(m.name)}</h1>
           <p class="p-tag">${esc(m.tagline)}</p>
           <p class="p-price">${promoAtiva() ? `<s>${m.preco}</s> <span class="preco-promo">a partir de ${brl(precoPromo(m))}</span>` : m.preco}</p>

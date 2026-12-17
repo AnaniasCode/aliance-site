@@ -68,8 +68,9 @@ window.ALIANCE = (function () {
     modelo: COM_FOTO_MODELO.includes(n) ? `/assets/produtos/peca_${n}_modelo.jpg` : null, // foto com modelo (em pé, 3:4)
   });
 
-  // Nome da coleção lançada em dezembro/2026 (é só trocar aqui para mudar em todo o site)
-  const NOVA_COLECAO = "Galerie";
+  // Nome da coleção lançada em dezembro/2026 (é só trocar aqui para mudar em todo o site).
+  // Vazio = ainda sem nome: as peças aparecem como "Lançamento" e ficam fora da página Coleções.
+  const NOVA_COLECAO = "";
 
   const raw = [
     // ---------- Coleção nova (dez/2026) — aparece primeiro no site ----------
@@ -163,7 +164,7 @@ window.ALIANCE = (function () {
       tecido: TECIDO, tamanhos: TAMANHOS, img: f.conjunto, fotos: f };
   });
 
-  const colecoes = Array.from(new Set(modelos.map((m) => m.collection)));
+  const colecoes = Array.from(new Set(modelos.map((m) => m.collection).filter(Boolean)));
 
   const medidas = [
     { tamanho: "P", comprimento: "67 cm", largura: "50 cm" },
